@@ -465,7 +465,7 @@
     let adminTablePage = 1;
     let adminTableFilterSignature = null;
     let adminDrilldown = null;
-    const ADMIN_TABLE_PAGE_SIZE = 15;
+    const ADMIN_TABLE_PAGE_SIZE = 10;
     let allBaselineTargets = [];
     let allItemTargets = [];
 
@@ -1124,7 +1124,7 @@
       const prevButton = document.getElementById('adminTablePrev');
       const nextButton = document.getElementById('adminTableNext');
       if (pageInfo) pageInfo.textContent = filteredResults.length
-        ? `Menampilkan ${startIndex + 1}–${Math.min(startIndex + ADMIN_TABLE_PAGE_SIZE, filteredResults.length)} dari ${filteredResults.length} data (15 per halaman)`
+        ? `Menampilkan ${startIndex + 1}–${Math.min(startIndex + ADMIN_TABLE_PAGE_SIZE, filteredResults.length)} dari ${filteredResults.length} data (10 per halaman)`
         : 'Menampilkan 0 data';
       if (pageNumber) pageNumber.textContent = `Halaman ${adminTablePage}/${totalPages}`;
       if (prevButton) prevButton.disabled = adminTablePage <= 1;
