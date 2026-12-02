@@ -748,7 +748,7 @@
         </div></details>`;
       const codes = Array.from({ length: 16 }, (_, i) => `51806.${String(i + 1).padStart(2, '0')}`);
       const actuals = Object.fromEntries(categories.map(c => [c.key, new Map(codes.map(code => [code, 0]))]));
-      allResults.forEach(result => {
+      uniqueResults(allResults, 'item').forEach(result => {
         if (resultMonth(result) !== period) return;
         const code = String(result.petugas || '').trim();
         const category = categories.find(c => String(result.keterangan || '').trim().toUpperCase() === c.match);
@@ -922,7 +922,7 @@
       const daily = new Map(codes.map(code => [code, new Map()]));
       const activeDays = new Set();
 
-      allResults.forEach(row => {
+      uniqueResults(allResults, 'work').forEach(row => {
         if (resultMonth(row) !== period) return;
         const code = String(row.petugas || '').trim();
         if (!counts.has(code)) return;
@@ -1041,7 +1041,7 @@
       const baseline = allBaselineTargets.find(x => x.periode === period);
       const targetEach = baseline ? Number(baseline.target_per_petugas) : 0;
       const totalTarget = targetEach * 16;
-      const selesaiCount = allResults.filter(r => resultMonth(r) === period).length;
+      const selesaiCount = uniqueResults(allResults.filter(r => resultMonth(r) === period), 'work').length;
       const belumCount = Math.max(0, totalTarget - selesaiCount);
       const persen = totalTarget > 0 ? Math.round(selesaiCount / totalTarget * 100) : 0;
       document.getElementById('statTarget').textContent = totalTarget.toLocaleString('id-ID');
@@ -1094,7 +1094,10 @@
         adminTablePage = 1;
         adminTableFilterSignature = filterSignature;
       }
-      filteredResults = allResults.filter(r => {
+      const tableSource = adminDrilldown && !adminDrilldown.category
+        ? uniqueResults(allResults, 'work')
+        : uniqueResults(allResults, 'item');
+      filteredResults = tableSource.filter(r => {
         // Riwayat utama mengikuti periode yang sedang dipilih pada Pengelolaan Data Bulanan.
         if (monthlyPeriod && resultMonth(r) !== monthlyPeriod) return false;
         if (fPeriod !== 'ALL' && resultMonth(r) !== fPeriod) return false;
@@ -1114,7 +1117,8 @@
         return true;
       });
 
-      document.getElementById('badgeCount').textContent = `${filteredResults.length} Data`;
+      const duplicateRows = Math.max(0, allResults.length - uniqueResults(allResults, 'item').length);
+      document.getElementById('badgeCount').textContent = `${filteredResults.length} Data${duplicateRows ? ` • ${duplicateRows} ganda diabaikan` : ''}`;
       const totalPages = Math.max(1, Math.ceil(filteredResults.length / ADMIN_TABLE_PAGE_SIZE));
       adminTablePage = Math.min(Math.max(1, adminTablePage), totalPages);
       const startIndex = (adminTablePage - 1) * ADMIN_TABLE_PAGE_SIZE;
@@ -1346,9 +1350,9 @@
     }
 
     function renderTargetModalTable() {
-      const doneSet = new Set(allResults.map(r => {
+      const doneSet = new Set(uniqueResults(allResults, 'work').map(r => {
         const period = normalizeMonth(r.periode || r.period) || resultMonth(r);
-        return `${period}|${String(r.idpel || '').trim()}`;
+        return `${period}|${String(r.petugas || '').trim().toUpperCase()}|${String(r.idpel || '').replace(/\s+/g, '').trim()}`;
       }));
       const tbody = document.getElementById('targetModalBody');
       const selected = document.getElementById('targetPeriodFilter')?.value || 'ALL';
@@ -1383,7 +1387,7 @@
       } else {
         tbody.innerHTML = pageTargets.map(t => {
           const targetPeriod = normalizeMonth(t.periode || t.period);
-          const isDone = doneSet.has(`${targetPeriod}|${String(t.idpel || '').trim()}`);
+          const isDone = doneSet.has(`${targetPeriod}|${String(t.petugas || '').trim().toUpperCase()}|${String(t.idpel || '').replace(/\s+/g, '').trim()}`);
           const periodLabel = targetPeriod ? (() => { const [y,m] = targetPeriod.split('-'); return new Date(Number(y), Number(m)-1, 1).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }); })() : 'Belum diatur';
           return `
             <tr class="hover:bg-slate-50">
@@ -1505,6 +1509,33 @@
       return '';
     }
 
+    // Anti-duplikasi untuk perhitungan: satu WO dihitung sekali per periode + petugas + IDPEL.
+    // Monitoring per item tetap menghitung satu kali per kategori, sehingga satu IDPEL
+    // masih boleh memiliki Rating, Sosialisasi, dan Transaksi yang berbeda.
+    function resultWorkKey(row) {
+      const period = resultMonth(row);
+      const petugas = String(row.petugas || '').trim().toUpperCase();
+      const idpel = String(row.idpel || '').replace(/\s+/g, '').trim();
+      if (!idpel) return `row:${row.id ?? `${period}|${petugas}|${String(row.waktu || '')}`}`;
+      return `${period}|${petugas}|${idpel}`;
+    }
+
+    function resultItemKey(row) {
+      const category = String(row.keterangan || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      return `${resultWorkKey(row)}|${category}`;
+    }
+
+    function uniqueResults(rows, mode = 'item') {
+      const seen = new Set();
+      const keyOf = mode === 'work' ? resultWorkKey : resultItemKey;
+      return (rows || []).filter(row => {
+        const key = keyOf(row);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+
     function selectedMonthData() {
       const period = document.getElementById('managementPeriod').value;
       return {
@@ -1517,9 +1548,11 @@
 
     function renderMonthlySummary() {
       const { period, targets, results, untagged } = selectedMonthData();
-      const paths = [...new Set(results.map(r => getFotoStoragePath(r.foto_url)).filter(Boolean))];
+      const cleanResults = uniqueResults(results, 'item');
+      const duplicateCount = Math.max(0, results.length - cleanResults.length);
+      const paths = [...new Set(cleanResults.map(r => getFotoStoragePath(r.foto_url)).filter(Boolean))];
       document.getElementById('monthlyTargetCount').textContent = targets.length;
-      document.getElementById('monthlyResultCount').textContent = results.length;
+      document.getElementById('monthlyResultCount').textContent = cleanResults.length;
       document.getElementById('monthlyPhotoCount').textContent = paths.length;
       const legacy = document.getElementById('monthlyLegacyNotice');
       if (untagged.length) {
@@ -1529,7 +1562,7 @@
         legacy.classList.add('hidden'); legacy.textContent = '';
       }
       document.getElementById('monthlyStatus').textContent = period
-        ? `Periode ${period}: ${targets.length} target, ${results.length} hasil, ${paths.length} foto. Tabel Hasil Pekerjaan Lapangan di bawah juga difilter mengikuti periode ini.`
+        ? `Periode ${period}: ${targets.length} target, ${cleanResults.length} hasil unik, ${paths.length} foto${duplicateCount ? `; ${duplicateCount} laporan ganda diabaikan dari hitungan` : ''}. Tabel Hasil Pekerjaan Lapangan di bawah juga difilter mengikuti periode ini.`
         : 'Pilih bulan untuk melihat ringkasan data.';
     }
 
