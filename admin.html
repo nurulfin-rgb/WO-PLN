@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADMIN DASHBOARD • WO PLN</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- SheetJS (XLSX) untuk Import & Export Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f1f5f9;
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-14 min-h-screen flex flex-col">
+
+  <!-- TOAST NOTIFICATION CONTAINER (PENGGANTI ALERT/CONFIRM) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 w-full max-w-sm px-4 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP BAR ADMIN                                                         -->
+  <!-- ===================================================================== -->
+  <header class="bg-slate-950 text-white sticky top-0 z-30 shadow-lg border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center font-extrabold text-2xl shadow-md shadow-amber-400/20">
+          ⚡
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-extrabold bg-amber-400 text-slate-950 px-2 py-0.5 rounded uppercase tracking-wider">
+              ADMIN CONTROL
+            </span>
+            <span id="connStatus" class="text-xs font-semibold text-emerald-400">
+              ● Online • Supabase Live
+            </span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight mt-0.5">
+            ADMIN DASHBOARD • WO PLN
+          </h1>
+        </div>
+      </div>
+
+      <!-- Tombol Aksi Utama Admin -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="loadAdminData(true)" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white text-xs font-bold border border-slate-700 transition">
+          🔄 Sync / Refresh
+        </button>
+        <button onclick="openTargetModal()" class="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 active:scale-95 text-slate-950 text-xs font-extrabold shadow-sm transition">
+          📋 Kelola Target (<span id="btnTargetCount">0</span>)
+        </button>
+        <button onclick="openImportModal()" class="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-xs font-extrabold shadow-sm transition">
+          📥 Import Target (.xlsx)
+        </button>
+        <button id="btnMonitoringWorkspace" type="button" onclick="toggleMonitoringWorkspace()" class="px-3.5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 active:scale-95 text-white text-xs font-extrabold shadow-sm transition">
+          📊 Monitoring Petugas
+        </button>
+        <button onclick="document.getElementById('monthlyManagement').scrollIntoView({behavior:'smooth'})" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold shadow-sm transition">
+          📅 Pengelolaan Data Bulanan
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- KONTEN UTAMA DASHBOARD                                                -->
+  <!-- ===================================================================== -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 mt-6 space-y-6 flex-1">
+
+    <!-- 1. KARTU STATISTIK RINGKASAN (4 KOLOM) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Total Target WO -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-extrabold text-slate-400 uppercase tracking-wider">TOTAL TARGET WO</div>
+        <div id="statTarget" class="text-3xl font-extrabold text-slate-900 mt-1.5">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">Target pokok untuk 16 petugas</div>
+      </div>
+
+      <!-- Total Selesai -->
+      <div class="bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm">
+        <div class="text-xs font-extrabold text-emerald-600 uppercase tracking-wider">TOTAL SELESAI</div>
+        <div id="statSelesai" class="text-3xl font-extrabold text-emerald-600 mt-1.5">0</div>
+        <div class="text-[11px] text-emerald-600/80 mt-1">Realisasi periode terpilih</div>
+      </div>
+
+      <!-- Belum Dikerjakan -->
+      <div class="bg-white p-5 rounded-2xl border border-amber-200 shadow-sm">
+        <div class="text-xs font-extrabold text-amber-600 uppercase tracking-wider">BELUM DIKERJAKAN</div>
+        <div id="statBelum" class="text-3xl font-extrabold text-amber-600 mt-1.5">0</div>
+        <div class="text-[11px] text-amber-600/80 mt-1">Sisa target pokok belum selesai</div>
+      </div>
+
+      <!-- Persentase Selesai -->
+      <div class="bg-white p-5 rounded-2xl border border-sky-200 shadow-sm">
+        <div class="text-xs font-extrabold text-sky-600 uppercase tracking-wider">PERSENTASE SELESAI</div>
+        <div id="statPersen" class="text-3xl font-extrabold text-sky-600 mt-1.5">0%</div>
+        <div class="w-full bg-slate-100 h-2.5 rounded-full mt-2.5 overflow-hidden">
+          <div id="progressBar" class="bg-sky-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL MONITORING: TARGET POKOK + REKAP PETUGAS -->
+    <section id="monitoringWorkspace" class="hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-white via-white to-indigo-50/60 shadow-lg p-4 sm:p-6 space-y-5">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">📊 Pusat Monitoring Petugas</h2>
+          <p class="text-xs text-slate-500 mt-1">Atur target pokok dan pantau realisasi seluruh petugas dalam satu tempat.</p>
+        </div>
+        <button type="button" onclick="toggleMonitoringWorkspace(false)" class="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">Tutup ✕</button>
+      </div>
+      <section class="bg-white p-5 rounded-2xl border border-indigo-200 shadow-sm space-y-3">
+      <div>
+        <h2 class="text-sm font-extrabold text-indigo-700">🎯 TARGET POKOK PER PETUGAS</h2>
+        <p class="text-xs text-slate-500 mt-1">Isi satu angka. Target yang sama akan berlaku otomatis untuk seluruh 16 petugas pada periode yang dipilih. Tidak mengubah daftar IDPEL hasil import.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <div>
+          <label for="baselinePeriod" class="block text-xs font-bold text-slate-600 mb-1">Periode</label>
+          <input id="baselinePeriod" type="month" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold" onchange="loadBaselineTargetForPeriod()">
+        </div>
+        <div>
+          <label for="baselineTargetInput" class="block text-xs font-bold text-slate-600 mb-1">Target pokok setiap petugas</label>
+          <input id="baselineTargetInput" type="number" min="0" step="1" placeholder="Contoh: 50" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold">
+        </div>
+        <button id="btnSaveBaseline" type="button" onclick="saveBaselineTarget()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Simpan & Sinkronkan Semua Petugas</button>
+      </div>
+      <p id="baselineTargetStatus" class="text-xs text-slate-500">Target pokok belum dimuat.</p>
+    </section>
+
+    <!-- REKAP MONITORING KINERJA PER PETUGAS -->
+    <section class="bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div><h2 class="text-sm font-extrabold text-emerald-700">📊 REKAP MONITORING KINERJA PETUGAS</h2>
+        <p class="text-xs text-slate-500 mt-1">Realisasi dihitung dari seluruh laporan pekerjaan yang masuk pada periode terpilih, termasuk yang melampaui target pokok.</p></div>
+        <span id="monitoringPeriodLabel" class="text-xs font-bold text-slate-600 bg-slate-100 rounded-lg px-3 py-2">Periode berjalan</span>
+      </div>
+      <div class="overflow-x-auto border border-slate-200 rounded-xl"><table class="w-full text-left text-xs border-separate border-spacing-0 min-w-[1050px]">
+        <thead id="monitoringTableHead" class="bg-slate-900 text-white uppercase text-xs"></thead>
+        <tbody id="monitoringTableBody" class="divide-y divide-slate-100"></tbody><tfoot id="monitoringTableFoot" class="bg-slate-50 font-extrabold"></tfoot>
+      </table></div>
+      <p class="text-[11px] text-slate-400">Target total = target per petugas × 16 petugas. Realisasi di atas target tetap dihitung penuh.</p>
+    </section>
+
+    <!-- MONITORING PER ITEM: TARGET SAMA UNTUK SETIAP PETUGAS -->
+    <section class="bg-white p-5 rounded-2xl border border-violet-200 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-extrabold text-violet-700">📋 MONITORING KINERJA PER ITEM</h2>
+          <p class="text-xs text-slate-500 mt-1">Atur target setiap item satu kali. Nilai yang sama otomatis berlaku untuk masing-masing dari 16 petugas.</p>
+        </div>
+        <span id="itemMonitoringPeriodLabel" class="text-xs font-bold text-slate-600 bg-slate-100 rounded-lg px-3 py-2">Periode berjalan</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
+          <label for="itemTargetRating" class="block text-xs font-extrabold text-amber-800">🎯 Target Rating PLN Mobile / petugas</label>
+          <input id="itemTargetRating" type="number" min="0" step="1" placeholder="Masukkan target" class="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm font-bold">
+        </div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2">
+          <label for="itemTargetSosialisasi" class="block text-xs font-extrabold text-sky-800">🎯 Target Sosialisasi PLN Mobile / petugas</label>
+          <input id="itemTargetSosialisasi" type="number" min="0" step="1" placeholder="Masukkan target" class="w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm font-bold">
+        </div>
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+          <label for="itemTargetTransaksi" class="block text-xs font-extrabold text-emerald-800">🎯 Target Transaksi PLN Mobile / petugas</label>
+          <input id="itemTargetTransaksi" type="number" min="0" step="1" placeholder="Masukkan target" class="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-bold">
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p id="itemTargetStatus" class="text-xs text-slate-500">Target per item belum dimuat.</p>
+        <button id="btnSaveItemTargets" type="button" onclick="saveItemTargets()" class="rounded-xl bg-violet-600 hover:bg-violet-700 px-4 py-2.5 text-xs font-extrabold text-white">Simpan & Terapkan ke 16 Petugas</button>
+      </div>
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table class="w-full min-w-[1180px] text-xs border-separate border-spacing-0">
+          <thead id="itemMonitoringTableHead"></thead>
+          <tbody id="itemMonitoringTableBody"></tbody>
+          <tfoot id="itemMonitoringTableFoot"></tfoot>
+        </table>
+      </div>
+      <p class="text-[11px] text-slate-400">Realisasi dihitung dari seluruh laporan pada periode terpilih berdasarkan kolom KETERANGAN. Realisasi di atas target tetap dihitung penuh.</p>
+    </section>
+    </section>
+
+    <!-- 2. BAR FILTER & PENCARIAN -->
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Filter Periode Riwayat -->
+        <select id="filterPeriod" onchange="renderAdminTable()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="ALL">Semua Periode</option>
+        </select>
+
+        <!-- Filter Petugas -->
+        <select id="filterPetugas" onchange="renderAdminTable()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="ALL">Semua Petugas (51806.01 - 16)</option>
+        </select>
+
+        <!-- Filter RBM -->
+        <select id="filterRbm" onchange="renderAdminTable()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="ALL">Semua RBM</option>
+          <option value="A">RBM A</option><option value="B">RBM B</option>
+          <option value="C">RBM C</option><option value="D">RBM D</option>
+          <option value="E">RBM E</option><option value="F">RBM F</option>
+          <option value="G">RBM G</option>
+        </select>
+
+        <!-- Filter Keterangan -->
+        <select id="filterKet" onchange="renderAdminTable()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="ALL">Semua Keterangan</option>
+          <option value="RATTING PLN MOBILE">RATTING PLN MOBILE</option>
+          <option value="TRANSAKSI PLN MOBILE">TRANSAKSI PLN MOBILE</option>
+          <option value="SOSIALISASI PLN MOBILE">SOSIALISASI PLN MOBILE</option>
+        </select>
+      </div>
+
+      <!-- Input Pencarian -->
+      <div class="relative w-full md:w-80">
+        <input type="text" id="searchAdmin" oninput="renderAdminTable()" placeholder="Cari IDPEL atau Nama Pelanggan..." class="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        <span class="absolute left-3 top-2.5 text-slate-400 text-sm">🔍</span>
+      </div>
+    </div>
+
+    <!-- 3. PENGELOLAAN DATA BULANAN -->
+    <section id="monthlyManagement" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="font-extrabold text-base text-slate-900">📅 Pengelolaan Data Bulanan</h2>
+          <p class="text-xs text-slate-500 mt-1">Unduh arsip Excel, lalu hapus target, hasil pekerjaan, dan foto hanya untuk bulan yang dipilih.</p>
+        </div>
+        <span class="text-[10px] font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Pastikan Excel sudah tersimpan sebelum menghapus</span>
+      </div>
+      <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+        <div class="w-full sm:w-56">
+          <label for="managementPeriod" class="block text-xs font-bold text-slate-700 mb-1.5">Pilih periode bulan</label>
+          <input id="managementPeriod" type="month" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold" onchange="renderMonthlySummary(); renderAdminTable()" />
+        </div>
+        <button onclick="exportMonthlyExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">📥 Unduh Arsip Excel</button>
+        <button onclick="deleteMonthlyData()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">🗑️ Hapus Data Bulan Ini</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-[11px] text-slate-500 font-bold">TARGET BULAN TERPILIH</div><div id="monthlyTargetCount" class="text-2xl font-extrabold text-slate-900">0</div></div>
+        <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-3"><div class="text-[11px] text-emerald-700 font-bold">HASIL PEKERJAAN</div><div id="monthlyResultCount" class="text-2xl font-extrabold text-emerald-700">0</div></div>
+        <div class="rounded-xl bg-sky-50 border border-sky-100 p-3"><div class="text-[11px] text-sky-700 font-bold">FOTO TERKAIT</div><div id="monthlyPhotoCount" class="text-2xl font-extrabold text-sky-700">0</div></div>
+      </div>
+      <div id="monthlyLegacyNotice" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"></div>
+      <div id="monthlyStatus" class="text-xs text-slate-500" aria-live="polite">Pilih bulan untuk melihat ringkasan data.</div>
+    </section>
+
+    <!-- 4. TABEL UTAMA: HASIL PEKERJAAN LAPANGAN -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div class="flex items-center gap-2">
+          <h2 class="font-extrabold text-base text-slate-900">Hasil Pekerjaan Lapangan</h2>
+          <span class="text-[11px] text-slate-400 hidden sm:inline">• Auto-sync setiap 60 detik</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="badgeCount" class="px-3 py-1 rounded-full bg-slate-900 text-amber-400 text-xs font-extrabold">0 Data</span>
+          <button type="button" onclick="confirmDeleteAllResults()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-extrabold">🗑️ Hapus Semua Hasil</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-950 text-white text-[11px] uppercase tracking-wider">
+              <th class="py-3.5 px-4 whitespace-nowrap">WAKTU</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">PERIODE</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">PETUGAS</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">IDPEL</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">NAMA</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">RBM</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">ALAMAT</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">TARIF</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">DAYA</th>
+              <th class="py-3.5 px-4 whitespace-nowrap">KETERANGAN</th>
+              <th class="py-3.5 px-4 text-center whitespace-nowrap">FOTO</th>
+              <th class="py-3.5 px-4 text-center whitespace-nowrap">AKSI</th>
+            </tr>
+          </thead>
+          <tbody id="adminTableBody" class="divide-y divide-slate-100 text-xs">
+            <tr>
+              <td colspan="12" class="py-12 text-center text-slate-400">Memuat data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: IMPORT TARGET (.XLSX / .CSV)                                 -->
+  <!-- ===================================================================== -->
+  <div id="modalImport" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="font-extrabold text-base text-slate-900">📥 Import Target WO (.xlsx / .csv)</h3>
+        <button onclick="closeImportModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="mt-4 space-y-4">
+        <div class="bg-sky-50 border border-sky-200 p-3.5 rounded-2xl text-xs text-sky-900 space-y-1.5">
+          <div class="font-extrabold">Header Kolom Excel Wajib:</div>
+          <div class="font-mono bg-white px-2.5 py-1.5 rounded-lg border border-sky-200 text-[11px] font-bold">
+            petugas | idpel | nama | rbm | alamat | tarif | daya
+          </div>
+          <p class="text-[11px] text-sky-700">Contoh kode petugas: <code class="font-mono font-bold">51806.01</code> s/d <code class="font-mono font-bold">51806.16</code></p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Periode target ini</label>
+          <input type="month" id="importPeriod" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold" />
+          <p class="text-[10px] text-slate-500 mt-1">Periode ini dipakai saat tutup buku bulanan.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Pilih File Excel / CSV</label>
+          <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="w-full text-xs text-slate-600 file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-sky-600 file:text-white border border-slate-300 rounded-xl bg-slate-50 cursor-pointer" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button onclick="closeImportModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-xs font-bold">
+            Batal
+          </button>
+          <button id="btnRunImport" onclick="processExcelImport()" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">
+            Upload ke Supabase ➔
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: KELOLA TARGET WO                                             -->
+  <!-- ===================================================================== -->
+  <div id="modalTargets" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-4xl rounded-3xl p-6 max-h-[88vh] flex flex-col shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3.5 border-b border-slate-200">
+        <div>
+          <h3 class="font-extrabold text-base text-slate-900">📋 Daftar Target WO di Supabase</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Kelola target penugasan yang dikirim ke aplikasi petugas lapangan</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="closeTargetModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <div class="mt-3 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+        <div>
+          <label for="targetPeriodFilter" class="block text-xs font-bold text-slate-600 mb-1">Tampilkan target periode</label>
+          <select id="targetPeriodFilter" onchange="targetModalPage=1; renderTargetModalTable()" class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
+            <option value="ALL">Semua Periode</option>
+          </select>
+          <p id="targetPeriodCount" class="text-[11px] text-slate-500 mt-1">Pilih satu periode untuk menghapus seluruh target pada bulan tersebut.</p>
+          <input id="targetModalSearch" type="search" oninput="targetModalPage=1; renderTargetModalTable()" placeholder="Cari IDPEL, nama, atau petugas..." class="mt-2 w-full sm:w-80 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+        </div>
+        <button id="btnDeletePeriodTargets" type="button" onclick="confirmDeletePeriodTargets()"
+          class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold disabled:opacity-40 disabled:cursor-not-allowed"
+          disabled>🗑️ Hapus Semua Target Periode Ini</button>
+      </div>
+      <div class="overflow-y-auto flex-1 mt-3 border border-slate-200 rounded-2xl">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead class="bg-slate-900 text-white sticky top-0 text-[11px] uppercase">
+            <tr>
+              <th class="p-3">Periode</th>
+              <th class="p-3">Petugas</th>
+              <th class="p-3">IDPEL</th>
+              <th class="p-3">Nama Pelanggan</th>
+              <th class="p-3">RBM</th>
+              <th class="p-3">Alamat</th>
+              <th class="p-3">Tarif / Daya</th>
+              <th class="p-3">Status</th>
+              <th class="p-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="targetModalBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-3">
+        <span id="targetModalPageInfo" class="text-[11px] text-slate-500">Menampilkan 0 data</span>
+        <div class="flex gap-2">
+          <button id="targetModalPrev" type="button" onclick="changeTargetModalPage(-1)" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold disabled:opacity-40">‹ Sebelumnya</button>
+          <button id="targetModalNext" type="button" onclick="changeTargetModalPage(1)" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold disabled:opacity-40">Berikutnya ›</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: FULLSCREEN PREVIEW FOTO                                      -->
+  <!-- ===================================================================== -->
+  <div id="modalFoto" onclick="closeFotoModal()" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="relative max-w-3xl w-full flex flex-col items-center" onclick="event.stopPropagation()">
+      <div class="w-full flex items-center justify-between text-white mb-3 px-1">
+        <span id="modalFotoCaption" class="text-xs font-bold text-slate-300">Dokumentasi Lapangan</span>
+        <button onclick="closeFotoModal()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold">
+          ✕ Tutup
+        </button>
+      </div>
+      <img id="modalFotoImg" src="" alt="Foto Dokumentasi" class="max-w-full max-h-[82vh] rounded-2xl shadow-2xl border-2 border-slate-700 object-contain bg-slate-900" />
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: KONFIRMASI HAPUS (PENGGANTI CONFIRM())                       -->
+  <!-- ===================================================================== -->
+  <div id="modalConfirm" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-slate-200 text-center">
+      <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto mb-3">
+        🗑️
+      </div>
+      <h4 id="confirmTitle" class="font-extrabold text-base text-slate-900">Konfirmasi Hapus</h4>
+      <p id="confirmMessage" class="text-xs text-slate-500 mt-1.5 leading-relaxed">Apakah Anda yakin ingin menghapus data ini?</p>
+      <div class="flex gap-2.5 mt-5">
+        <button onclick="closeConfirmModal()" class="w-1/2 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-xs font-bold">
+          Batal
+        </button>
+        <button id="btnConfirmAction" class="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm">
+          Ya, Hapus
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT LOGIC                                                      -->
+  <!-- ===================================================================== -->
+  <script>
+    // 1. KONFIGURASI SUPABASE
+    const SUPABASE_URL = 'https://suutoxvenuuwlqpbklbn.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_QTkqhUV8kguwZODdiHqn-g_8io8WC7P';
+    const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+      : null;
+
+    // 2. STATE DATA
+    let allTargets = [];
+    let allResults = [];
+    let filteredResults = [];
+    let allBaselineTargets = [];
+    let allItemTargets = [];
+
+    function setConnectionBadge(mode, detail = '') {
+      const el = document.getElementById('connStatus');
+      const states = {
+        live: ['● Terhubung • Supabase', 'text-xs font-semibold text-emerald-400'],
+        loading: ['● Menghubungkan ke Supabase...', 'text-xs font-semibold text-amber-300'],
+        error: ['● Tidak terhubung • Supabase', 'text-xs font-semibold text-rose-400']
+      };
+      const state = states[mode] || states.error;
+      el.textContent = detail ? `${state[0]} (${detail})` : state[0];
+      el.className = state[1];
+    }
+
+    // Selalu escape data dari database sebelum dimasukkan ke innerHTML.
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#39;'
+      })[char]);
+    }
+
+    // 3. POPULATE DROPDOWN FILTER PETUGAS
+    const filterPetugasSel = document.getElementById('filterPetugas');
+    for (let i = 1; i <= 16; i++) {
+      const code = `51806.${String(i).padStart(2, '0')}`;
+      const opt = document.createElement('option');
+      opt.value = code;
+      opt.textContent = code;
+      filterPetugasSel.appendChild(opt);
+    }
+
+    // 4. NOTIFIKASI TOAST (PENGGANTI ALERT)
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warning: 'bg-amber-400 text-slate-950 border-amber-300',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      const icons = { success: '✅', error: '❌', warning: '⚠️', info: '⚡' };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-extrabold transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${icons[type] || '⚡'}</span><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(12px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // 5. MODAL KONFIRMASI KUSTOM
+    function askConfirm(title, message, onConfirmCallback) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      const modal = document.getElementById('modalConfirm');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const btnAction = document.getElementById('btnConfirmAction');
+      const newBtn = btnAction.cloneNode(true);
+      btnAction.parentNode.replaceChild(newBtn, btnAction);
+
+      newBtn.addEventListener('click', async () => {
+        closeConfirmModal();
+        await onConfirmCallback();
+      });
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('modalConfirm');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // 6. LOAD DATA REAL-TIME DARI SUPABASE SECARA UTUH
+    let isLoadingAdminData = false;
+
+    // Ambil seluruh baris karena Supabase biasanya membatasi hasil per request.
+    async function fetchAllRows(table, orderColumn, ascending) {
+      const pageSize = 1000, concurrency = 4;
+      let rows = [], from = 0;
+      while (true) {
+        const ranges = Array.from({length: concurrency}, (_, i) => [from + i * pageSize, from + (i + 1) * pageSize - 1]);
+        const batches = await Promise.all(ranges.map(async ([first, last]) => {
+          const {data, error} = await supabaseClient.from(table).select('*').order(orderColumn, {ascending}).range(first, last);
+          if (error) throw error;
+          return data || [];
+        }));
+        let finished = false;
+        for (const batch of batches) { rows = rows.concat(batch); if (batch.length < pageSize) { finished = true; break; } }
+        if (finished) break;
+        from += concurrency * pageSize;
+      }
+      return rows;
+    }
+
+    async function loadAdminData(notify = false) {
+      if (isLoadingAdminData) return;
+      isLoadingAdminData = true;
+      setConnectionBadge('loading');
+
+      try {
+        if (!supabaseClient) {
+          throw new Error('Supabase JS gagal dimuat. Periksa koneksi internet/CDN.');
+        }
+
+        const [tData, rData] = await Promise.all([
+          fetchAllRows('targets', 'id', true),
+          fetchAllRows('results', 'id', false)
+        ]);
+
+        allTargets = tData;
+        allResults = rData;
+        await Promise.all([loadBaselineTargets(), loadItemTargets()]);
+        const resultCountButton = document.getElementById('btnResultCount');
+        if (resultCountButton) resultCountButton.textContent = allResults.length;
+
+        updateDashboardStats();
+        populateResultPeriodFilter();
+        populateTargetPeriodFilter();
+        renderAdminTable();
+        if (document.getElementById('managementPeriod')) renderMonthlySummary();
+        setConnectionBadge('live');
+        if (notify) showToast('Data berhasil disinkronkan dari Supabase!', 'success');
+      } catch (err) {
+        console.error('Supabase load error:', err);
+        setConnectionBadge('error');
+        showToast(`Gagal memuat data Supabase: ${err.message || err}`, 'error');
+      } finally {
+        isLoadingAdminData = false;
+      }
+    }
+
+    // Target pokok disimpan terpisah dari daftar IDPEL pada tabel targets.
+    // Satu baris per periode; angka yang sama berlaku untuk setiap petugas.
+    async function loadBaselineTargets() {
+      const { data, error } = await supabaseClient
+        .from('baseline_targets')
+        .select('periode,target_per_petugas,updated_at')
+        .order('periode', { ascending: false });
+      if (error) throw new Error(`Tabel baseline_targets belum siap: ${error.message}`);
+      allBaselineTargets = data || [];
+      await loadBaselineTargetForPeriod();
+    }
+
+    // Target per item: satu nilai per periode dan berlaku sama untuk setiap petugas.
+    async function loadItemTargets() {
+      const { data, error } = await supabaseClient
+        .from('item_targets')
+        .select('periode,target_rating,target_sosialisasi,target_transaksi,updated_at')
+        .order('periode', { ascending: false });
+      if (error) throw new Error(`Tabel item_targets belum siap: ${error.message}`);
+      allItemTargets = data || [];
+      loadItemTargetsForPeriod();
+    }
+
+    function loadItemTargetsForPeriod() {
+      const period = getSelectedMonitoringPeriod();
+      const row = allItemTargets.find(x => x.periode === period);
+      const fields = [
+        ['itemTargetRating', 'target_rating'],
+        ['itemTargetSosialisasi', 'target_sosialisasi'],
+        ['itemTargetTransaksi', 'target_transaksi']
+      ];
+      fields.forEach(([id, key]) => {
+        const input = document.getElementById(id);
+        if (input) input.value = row && row[key] != null ? row[key] : '';
+      });
+      const status = document.getElementById('itemTargetStatus');
+      if (status) status.textContent = row
+        ? `Target per item periode ${period} sudah tersimpan dan berlaku sama untuk 16 petugas.`
+        : `Belum ada target per item untuk periode ${period}. Silakan isi ketiga target.`;
+      renderItemMonitoring();
+    }
+
+    async function saveItemTargets() {
+      const period = getSelectedMonitoringPeriod();
+      const fields = [
+        ['itemTargetRating', 'target_rating', 'Rating'],
+        ['itemTargetSosialisasi', 'target_sosialisasi', 'Sosialisasi'],
+        ['itemTargetTransaksi', 'target_transaksi', 'Transaksi']
+      ];
+      const values = {};
+      for (const [id, key, label] of fields) {
+        const raw = document.getElementById(id)?.value ?? '';
+        const value = raw.trim() === '' ? NaN : Number(raw);
+        if (!Number.isInteger(value) || value < 0) {
+          showToast(`Target ${label} harus diisi dengan bilangan bulat 0 atau lebih.`, 'warning');
+          document.getElementById(id)?.focus();
+          return;
+        }
+        values[key] = value;
+      }
+      if (!supabaseClient) return showToast('Supabase belum terhubung.', 'error');
+      const button = document.getElementById('btnSaveItemTargets');
+      if (button) { button.disabled = true; button.textContent = 'Menyimpan...'; }
+      try {
+        const { error } = await supabaseClient.from('item_targets').upsert({
+          periode: period,
+          ...values,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'periode' });
+        if (error) throw error;
+        await loadItemTargets();
+        showToast(`Target Rating, Sosialisasi, dan Transaksi periode ${period} berhasil disimpan untuk seluruh petugas.`, 'success');
+      } catch (err) {
+        showToast(`Gagal menyimpan target per item: ${err.message || err}`, 'error');
+      } finally {
+        if (button) { button.disabled = false; button.textContent = 'Simpan & Terapkan ke 16 Petugas'; }
+      }
+    }
+
+    function renderItemMonitoring() {
+      const period = getSelectedMonitoringPeriod();
+      const row = allItemTargets.find(x => x.periode === period) || {};
+      const targets = {
+        rating: Number(row.target_rating || 0),
+        sosialisasi: Number(row.target_sosialisasi || 0),
+        transaksi: Number(row.target_transaksi || 0)
+      };
+      const categories = [
+        { key: 'rating', label: 'RATING', match: 'RATTING PLN MOBILE', color: 'bg-amber-600' },
+        { key: 'sosialisasi', label: 'SOSIALISASI', match: 'SOSIALISASI PLN MOBILE', color: 'bg-sky-700' },
+        { key: 'transaksi', label: 'TRANSAKSI', match: 'TRANSAKSI PLN MOBILE', color: 'bg-emerald-700' }
+      ];
+      const codes = Array.from({ length: 16 }, (_, i) => `51806.${String(i + 1).padStart(2, '0')}`);
+      const actuals = Object.fromEntries(categories.map(c => [c.key, new Map(codes.map(code => [code, 0]))]));
+      allResults.forEach(result => {
+        if (resultMonth(result) !== period) return;
+        const code = String(result.petugas || '').trim();
+        const category = categories.find(c => String(result.keterangan || '').trim().toUpperCase() === c.match);
+        if (category && actuals[category.key].has(code)) {
+          actuals[category.key].set(code, actuals[category.key].get(code) + 1);
+        }
+      });
+      const fmt = n => Number(n || 0).toLocaleString('id-ID');
+      const label = period ? (() => { const [y,m] = period.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }); })() : period;
+      const periodLabel = document.getElementById('itemMonitoringPeriodLabel');
+      if (periodLabel) periodLabel.textContent = label;
+      const head = document.getElementById('itemMonitoringTableHead');
+      if (!head) return;
+      head.innerHTML = `<tr class="text-white uppercase">
+        <th rowspan="2" class="sticky left-0 z-30 bg-slate-800 p-3 text-left border-r border-slate-500">PETUGAS</th>
+        ${categories.map(c => `<th colspan="4" class="p-3 text-center ${c.color}">${c.label} PLN MOBILE</th>`).join('')}
+      </tr><tr class="bg-slate-100 text-slate-700">${categories.map(() => `
+        <th class="p-2 text-right border border-slate-300">TARGET</th>
+        <th class="p-2 text-right border border-slate-300">REALISASI</th>
+        <th class="p-2 text-right border border-slate-300">KEKURANGAN</th>
+        <th class="p-2 text-right border border-slate-300">%</th>`).join('')}
+      </tr>`;
+      const totals = Object.fromEntries(categories.map(c => [c.key, { target: targets[c.key] * codes.length, actual: 0 }]));
+      document.getElementById('itemMonitoringTableBody').innerHTML = codes.map(code => {
+        const cells = categories.map(c => {
+          const target = targets[c.key];
+          const actual = actuals[c.key].get(code) || 0;
+          const shortage = Math.max(0, target - actual);
+          const pct = target > 0 ? Math.round(actual / target * 100) : 0;
+          totals[c.key].actual += actual;
+          return `<td class="p-2 text-right border border-slate-200 bg-slate-50">${fmt(target)}</td>
+            <td class="p-2 text-right font-bold border border-slate-200 bg-white">${fmt(actual)}</td>
+            <td class="p-2 text-right font-semibold border border-slate-200 ${shortage ? 'text-rose-600 bg-rose-50' : 'text-emerald-700 bg-emerald-50'}">${target > 0 ? fmt(shortage) : '-'}</td>
+            <td class="p-2 text-right font-bold border border-slate-200 bg-sky-50">${target > 0 ? pct + '%' : '-'}</td>`;
+        }).join('');
+        return `<tr class="hover:bg-violet-50/60"><td class="sticky left-0 z-20 bg-white p-2.5 font-mono font-extrabold border border-slate-200 whitespace-nowrap">${code}</td>${cells}</tr>`;
+      }).join('');
+      const footCells = categories.map(c => {
+        const total = totals[c.key];
+        const shortage = Math.max(0, total.target - total.actual);
+        const pct = total.target > 0 ? Math.round(total.actual / total.target * 100) : 0;
+        return `<td class="p-2 text-right border border-slate-300">${fmt(total.target)}</td>
+          <td class="p-2 text-right border border-slate-300">${fmt(total.actual)}</td>
+          <td class="p-2 text-right border border-slate-300 ${shortage ? 'text-rose-700' : 'text-emerald-700'}">${total.target > 0 ? fmt(shortage) : '-'}</td>
+          <td class="p-2 text-right border border-slate-300">${total.target > 0 ? pct + '%' : '-'}</td>`;
+      }).join('');
+      document.getElementById('itemMonitoringTableFoot').innerHTML = `<tr class="bg-slate-200 font-extrabold"><td class="sticky left-0 z-20 bg-slate-200 p-2.5 border border-slate-300">TOTAL</td>${footCells}</tr>`;
+    }
+
+    async function loadBaselineTargetForPeriod() {
+      const period = document.getElementById('baselinePeriod')?.value || currentMonthValue();
+      const row = allBaselineTargets.find(x => x.periode === period);
+      const input = document.getElementById('baselineTargetInput');
+      const status = document.getElementById('baselineTargetStatus');
+      if (input) input.value = row ? row.target_per_petugas : '';
+      if (status) status.textContent = row
+        ? `Periode ${period}: target ${Number(row.target_per_petugas).toLocaleString('id-ID')} pekerjaan per petugas (berlaku sama untuk 16 petugas).`
+        : `Belum ada target pokok untuk periode ${period}.`;
+      updateDashboardStats();
+      renderPetugasMonitoring();
+      loadItemTargetsForPeriod();
+    }
+
+    function toggleMonitoringWorkspace(forceOpen) {
+      const panel = document.getElementById('monitoringWorkspace');
+      const button = document.getElementById('btnMonitoringWorkspace');
+      if (!panel) return;
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !shouldOpen);
+      if (button) {
+        button.innerHTML = shouldOpen ? '✕ Tutup Monitoring' : '📊 Monitoring Petugas';
+        button.classList.toggle('bg-violet-800', shouldOpen);
+        button.classList.toggle('bg-violet-600', !shouldOpen);
+      }
+      if (shouldOpen) {
+        loadBaselineTargetForPeriod();
+        renderPetugasMonitoring();
+        setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      }
+    }
+
+    function getSelectedMonitoringPeriod() {
+      return document.getElementById('baselinePeriod')?.value || currentMonthValue();
+    }
+
+    function getResultDayKey(row, period) {
+      const raw = String(row.waktu || row.created_at || row.tanggal || '').trim();
+      // Format lokal yang umum: dd/mm/yyyy, dd-mm-yyyy, atau dd.mm.yyyy.
+      let match = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+      if (match) {
+        const year = Number(match[3].length === 2 ? `20${match[3]}` : match[3]);
+        const month = Number(match[2]);
+        const day = Number(match[1]);
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+          return `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+        }
+      }
+      // Format ISO: YYYY-MM-DD...
+      match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+      const parsed = new Date(raw);
+      if (!Number.isNaN(parsed.getTime())) {
+        return `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,'0')}-${String(parsed.getDate()).padStart(2,'0')}`;
+      }
+      return '';
+    }
+
+    function renderPetugasMonitoring() {
+      const period = getSelectedMonitoringPeriod();
+      const baseline = allBaselineTargets.find(x => x.periode === period);
+      const targetEach = baseline ? Number(baseline.target_per_petugas) : 0;
+      const codes = Array.from({length: 16}, (_, i) => `51806.${String(i + 1).padStart(2, '0')}`);
+      const counts = new Map(codes.map(code => [code, 0]));
+      const daily = new Map(codes.map(code => [code, new Map()]));
+      const activeDays = new Set();
+
+      allResults.forEach(row => {
+        if (resultMonth(row) !== period) return;
+        const code = String(row.petugas || '').trim();
+        if (!counts.has(code)) return;
+        counts.set(code, counts.get(code) + 1);
+        const dayKey = getResultDayKey(row, period);
+        if (dayKey.startsWith(period + '-')) {
+          const day = Number(dayKey.slice(8,10));
+          activeDays.add(day);
+          const perDay = daily.get(code);
+          perDay.set(day, (perDay.get(day) || 0) + 1);
+        }
+      });
+
+      const [year, month] = period.split('-').map(Number);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const days = Array.from({length: daysInMonth}, (_, i) => i + 1);
+      const fmt = n => Number(n || 0).toLocaleString('id-ID');
+      const label = new Date(year, month - 1, 1).toLocaleDateString('id-ID', {month: 'long', year: 'numeric'});
+      document.getElementById('monitoringPeriodLabel').textContent = label;
+
+      const head = document.getElementById('monitoringTableHead');
+      head.innerHTML = `<tr class="h-10">
+        <th rowspan="2" class="sticky left-0 z-50 bg-slate-700 p-1.5 text-left whitespace-nowrap align-middle w-[84px] min-w-[84px]">Petugas</th>
+        <th rowspan="2" class="sticky left-[84px] z-50 p-1.5 text-right whitespace-nowrap align-middle bg-slate-700 text-white w-[72px] min-w-[72px] border-r-2 border-slate-400 shadow-[3px_0_5px_rgba(15,23,42,0.12)]">Target</th>
+        <th colspan="${days.length}" class="p-1.5 text-center bg-indigo-700 text-white tracking-wide border-x-2 border-indigo-400">TANGGAL PENGERJAAN</th>
+        <th rowspan="2" class="p-1.5 text-right whitespace-nowrap align-middle bg-teal-700 text-white">Realisasi Total</th>
+        <th rowspan="2" class="p-1.5 text-right whitespace-nowrap align-middle bg-rose-700 text-white">Kekurangan</th>
+        <th rowspan="2" class="p-1.5 text-right whitespace-nowrap align-middle bg-sky-700 text-white">Persentase</th>
+        <th rowspan="2" class="p-1.5 text-left whitespace-nowrap align-middle bg-slate-700 text-white">Keterangan</th>
+      </tr><tr class="h-9 text-xs">${days.map(day => `<th class="p-1 text-center min-w-[28px] bg-slate-100 text-slate-700 border-x-2 border-b-2 border-slate-300">${String(day).padStart(2,'0')}</th>`).join('')}</tr>`;
+
+      let totalRealization = 0, totalShortage = 0;
+      document.getElementById('monitoringTableBody').innerHTML = codes.map(code => {
+        const actual = counts.get(code) || 0;
+        const shortage = Math.max(0, targetEach - actual);
+        totalRealization += actual;
+        totalShortage += shortage;
+        const pct = targetEach > 0 ? Math.round(actual / targetEach * 100) : 0;
+        const status = targetEach <= 0 ? 'Target belum diatur' : actual > targetEach ? 'Melampaui target' : actual === targetEach ? 'Target tercapai' : 'Belum tercapai';
+        const style = targetEach <= 0 ? 'bg-slate-100 text-slate-600' : actual >= targetEach ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700';
+        const dayCells = days.map(day => {
+          const value = daily.get(code).get(day) || 0;
+          const cellStyle = value > 0 ? 'bg-white text-slate-800 font-semibold' : 'bg-slate-50 text-slate-300';
+          return `<td class="p-1 text-center tabular-nums border-b-2 border-r-2 border-slate-300 min-w-[30px] ${cellStyle}">${value || '–'}</td>`;
+        }).join('');
+        return `<tr class="hover:bg-indigo-50/60 h-7 text-xs border-b border-slate-200">
+          <td class="sticky left-0 z-30 bg-slate-50 p-1.5 font-mono font-extrabold text-xs whitespace-nowrap w-[84px] min-w-[84px] border-b-2 border-r-2 border-slate-300 shadow-[2px_0_4px_rgba(15,23,42,0.08)]">${code}</td>
+          <td class="sticky left-[84px] z-30 p-1 text-right whitespace-nowrap bg-slate-50 w-[72px] min-w-[72px] border-b-2 border-r-2 border-slate-300 shadow-[3px_0_5px_rgba(15,23,42,0.10)]">${fmt(targetEach)}</td>
+          ${dayCells}
+          <td class="p-1 text-right font-extrabold whitespace-nowrap bg-teal-50 border-b-2 border-l-2 border-slate-300">${fmt(actual)}</td>
+          <td class="p-1 text-right font-bold whitespace-nowrap bg-rose-50 border-b-2 border-l-2 border-slate-300 ${shortage > 0 ? 'text-rose-600' : 'text-emerald-600'}">${targetEach > 0 ? fmt(shortage) : '-'}</td>
+          <td class="p-1 text-right font-bold whitespace-nowrap bg-sky-50 border-b-2 border-l-2 border-slate-300">${targetEach > 0 ? pct + '%' : '-'}</td>
+          <td class="p-1 whitespace-nowrap border-b-2 border-l-2 border-slate-300"><span class="inline-block rounded-md px-1.5 py-0.5 font-bold ${style}">${status}</span></td>
+        </tr>`;
+      }).join('');
+
+      const totalTarget = targetEach * codes.length;
+      const totalPct = totalTarget > 0 ? Math.round(totalRealization / totalTarget * 100) : 0;
+      const totalDayCells = days.length ? days.map(day => {
+        const dayTotal = codes.reduce((sum, code) => sum + (daily.get(code).get(day) || 0), 0);
+        return `<td class="p-1.5 text-center border-b-2 border-r-2 border-slate-300 bg-slate-100 font-bold">${dayTotal || ''}</td>`;
+      }).join('') : '<td class="p-1 text-center">-</td>';
+      document.getElementById('monitoringTableFoot').innerHTML = `<tr class="h-7 border-t-2 border-slate-400">
+        <td class="sticky left-0 z-30 bg-slate-200 p-1.5 w-[84px] min-w-[84px] shadow-[2px_0_4px_rgba(15,23,42,0.08)] border-r-2 border-slate-400">TOTAL</td>
+        <td class="sticky left-[84px] z-30 bg-slate-200 p-1.5 text-right w-[72px] min-w-[72px] border-r-2 border-slate-400 shadow-[3px_0_5px_rgba(15,23,42,0.10)]">${fmt(totalTarget)}</td>
+        ${totalDayCells}
+        <td class="p-1.5 text-right">${fmt(totalRealization)}</td>
+        <td class="p-1.5 text-right">${targetEach > 0 ? fmt(totalShortage) : '-'}</td>
+        <td class="p-1.5 text-right">${totalTarget > 0 ? totalPct + '%' : '-'}</td>
+        <td class="p-1.5">${totalTarget > 0 ? (totalRealization >= totalTarget ? 'Target keseluruhan tercapai' : 'Masih ada kekurangan') : 'Atur target pokok'}</td>
+      </tr>`;
+    }
+
+    async function saveBaselineTarget() {
+      const period = document.getElementById('baselinePeriod')?.value;
+      const input = document.getElementById('baselineTargetInput');
+      const value = input?.value === '' ? NaN : Number(input?.value);
+      const button = document.getElementById('btnSaveBaseline');
+      if (!period) return showToast('Pilih periode terlebih dahulu.', 'warning');
+      if (!Number.isInteger(value) || value < 0) return showToast('Target harus berupa bilangan bulat 0 atau lebih.', 'warning');
+      if (!supabaseClient) return showToast('Supabase belum terhubung.', 'error');
+      if (button) { button.disabled = true; button.textContent = 'Menyimpan...'; }
+      try {
+        const { error } = await supabaseClient.from('baseline_targets').upsert({
+          periode: period,
+          target_per_petugas: value,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'periode' });
+        if (error) throw error;
+        const { data, error: readError } = await supabaseClient
+          .from('baseline_targets').select('periode,target_per_petugas,updated_at').order('periode', { ascending: false });
+        if (readError) throw readError;
+        allBaselineTargets = data || [];
+        await loadBaselineTargetForPeriod();
+        showToast(`Target pokok ${value} pekerjaan berhasil disinkronkan untuk seluruh petugas pada ${period}.`, 'success');
+      } catch (err) {
+        showToast(`Gagal menyimpan target pokok: ${err.message || err}`, 'error');
+      } finally {
+        if (button) { button.disabled = false; button.textContent = 'Simpan & Sinkronkan Semua Petugas'; }
+      }
+    }
+
+    function updateDashboardStats() {
+      const period = getSelectedMonitoringPeriod();
+      const baseline = allBaselineTargets.find(x => x.periode === period);
+      const targetEach = baseline ? Number(baseline.target_per_petugas) : 0;
+      const totalTarget = targetEach * 16;
+      const selesaiCount = allResults.filter(r => resultMonth(r) === period).length;
+      const belumCount = Math.max(0, totalTarget - selesaiCount);
+      const persen = totalTarget > 0 ? Math.round(selesaiCount / totalTarget * 100) : 0;
+      document.getElementById('statTarget').textContent = totalTarget.toLocaleString('id-ID');
+      document.getElementById('btnTargetCount').textContent = allTargets.length.toLocaleString('id-ID');
+      document.getElementById('statSelesai').textContent = selesaiCount.toLocaleString('id-ID');
+      document.getElementById('statBelum').textContent = belumCount.toLocaleString('id-ID');
+      document.getElementById('statPersen').textContent = `${persen}%`;
+      document.getElementById('progressBar').style.width = `${Math.min(100, persen)}%`;
+      const captions = [
+        ['#statTarget', `Target pokok ${period} untuk 16 petugas`],
+        ['#statSelesai', `Realisasi laporan periode ${period}`],
+        ['#statBelum', selesaiCount > totalTarget && totalTarget > 0 ? `Kelebihan ${selesaiCount - totalTarget} pekerjaan` : 'Sisa target pokok belum selesai']
+      ];
+      captions.forEach(([selector, value]) => { const el = document.querySelector(selector)?.parentElement?.querySelector('div.text-\\[11px\\]'); if (el) el.textContent = value; });
+    }
+
+    // 7. RENDER TABEL UTAMA ADMIN
+    function populateResultPeriodFilter() {
+      const select = document.getElementById('filterPeriod');
+      if (!select) return;
+      const current = select.value || 'ALL';
+      const periods = [...new Set([
+        ...allTargets.map(t => normalizeMonth(t.periode || t.period)),
+        ...allResults.map(r => resultMonth(r))
+      ].filter(Boolean))].sort().reverse();
+      select.innerHTML = '<option value="ALL">Semua Periode</option>' + periods.map(period => {
+        const [y,m] = period.split('-');
+        const label = new Date(Number(y), Number(m)-1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+        return `<option value="${period}">${escapeHtml(label)}</option>`;
+      }).join('');
+      select.value = periods.includes(current) ? current : 'ALL';
+    }
+
+    function renderAdminTable() {
+      const fPeriod = document.getElementById('filterPeriod')?.value || 'ALL';
+      const monthlyPeriod = document.getElementById('managementPeriod')?.value || '';
+      const fPetugas = document.getElementById('filterPetugas').value;
+      const fRbm = document.getElementById('filterRbm').value;
+      const fKet = document.getElementById('filterKet').value;
+      const q = document.getElementById('searchAdmin').value.toLowerCase().trim();
+
+      filteredResults = allResults.filter(r => {
+        // Riwayat utama mengikuti periode yang sedang dipilih pada Pengelolaan Data Bulanan.
+        if (monthlyPeriod && resultMonth(r) !== monthlyPeriod) return false;
+        if (fPeriod !== 'ALL' && resultMonth(r) !== fPeriod) return false;
+        if (fPetugas !== 'ALL' && String(r.petugas) !== fPetugas) return false;
+        if (fRbm !== 'ALL' && String(r.rbm || '').toUpperCase() !== fRbm) return false;
+        if (fKet !== 'ALL' && String(r.keterangan) !== fKet) return false;
+        if (q) {
+          const hay = `${r.idpel || ''} ${r.nama || ''} ${r.rbm || ''} ${r.alamat || ''} ${r.petugas || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('badgeCount').textContent = `${filteredResults.length} Data`;
+      const tbody = document.getElementById('adminTableBody');
+
+      if (filteredResults.length === 0) {
+        tbody.innerHTML = `
+          <tr><td colspan="12" class="py-12 text-center text-slate-400">
+            Belum ada data hasil pekerjaan lapangan yang sesuai filter.
+          </td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredResults.map(row => {
+        const badgeColor =
+          row.keterangan === 'RATTING PLN MOBILE' ? 'bg-amber-100 text-amber-800 border-amber-200' :
+          row.keterangan === 'TRANSAKSI PLN MOBILE' ? 'bg-sky-100 text-sky-800 border-sky-200' :
+          'bg-emerald-100 text-emerald-800 border-emerald-200';
+
+        const caption = `${row.petugas || '-'} • RBM ${row.rbm || '-'} • ${row.idpel || '-'} • ${row.nama || '-'}`;
+        const fotoButton = row.foto_url
+          ? `<button type="button" data-action="foto"
+                data-url="${escapeHtml(row.foto_url)}"
+                data-caption="${escapeHtml(caption)}"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 text-[11px] font-extrabold shadow-sm transition">🖼️ Lihat</button>`
+          : '<span class="text-slate-300">-</span>';
+
+        return `
+          <tr class="hover:bg-slate-50/90 transition">
+            <td class="py-3 px-4 text-slate-500 whitespace-nowrap">${escapeHtml(row.waktu || '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap"><span class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-extrabold">${escapeHtml(resultMonth(row) || 'Tidak diketahui')}</span></td>
+            <td class="py-3 px-4 font-mono font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(row.petugas || '-')}</td>
+            <td class="py-3 px-4 font-mono font-bold text-slate-700 whitespace-nowrap">${escapeHtml(row.idpel || '-')}</td>
+            <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(row.nama || '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap"><span class="px-2 py-1 rounded-lg bg-violet-50 text-violet-700 font-extrabold">${escapeHtml(row.rbm || '-')}</span></td>
+            <td class="py-3 px-4 text-slate-600 max-w-[220px] truncate" title="${escapeHtml(row.alamat || '')}">${escapeHtml(row.alamat || '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap">${escapeHtml(row.tarif || '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap">${escapeHtml(row.daya || '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${badgeColor}">
+                ${escapeHtml(row.keterangan || '-')}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-center whitespace-nowrap">${fotoButton}</td>
+            <td class="py-3 px-4 text-center whitespace-nowrap">
+              <button type="button" data-action="hapus-hasil" data-id="${escapeHtml(row.id)}"
+                data-idpel="${escapeHtml(row.idpel || '')}"
+                class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-extrabold transition">Hapus</button>
+            </td>
+          </tr>`;
+      }).join('');
+
+      // Delegasi event agar nilai dari database tidak dimasukkan ke kode onclick.
+      tbody.onclick = event => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        if (button.dataset.action === 'foto') {
+          openFotoModal(button.dataset.url, button.dataset.caption);
+        } else if (button.dataset.action === 'hapus-hasil') {
+          confirmDeleteResult(button.dataset.id, button.dataset.idpel);
+        }
+      };
+    }
+
+    // 8. PREVIEW FOTO FULLSCREEN
+    function openFotoModal(url, caption) {
+      document.getElementById('modalFotoImg').src = url;
+      document.getElementById('modalFotoCaption').textContent = caption || 'Dokumentasi Lapangan';
+      const modal = document.getElementById('modalFoto');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeFotoModal() {
+      const modal = document.getElementById('modalFoto');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.getElementById('modalFotoImg').src = '';
+    }
+
+    // 9. HAPUS LAPORAN (RESULTS)
+    function confirmDeleteResult(id, idpel) {
+      askConfirm(
+        'Hapus Hasil Laporan?',
+        `Laporan untuk IDPEL ${idpel} akan dihapus permanen dari Supabase.`,
+        async () => {
+          try {
+            if (!supabaseClient) throw new Error('Supabase belum terhubung');
+            const { error } = await supabaseClient.from('results').delete().eq('id', id);
+            if (error) throw error;
+
+            allResults = allResults.filter(r => r.id !== id);
+            showToast('Laporan berhasil dihapus dari Supabase.', 'success');
+            await loadAdminData(false);
+          } catch (err) {
+            showToast(`Gagal menghapus dari Supabase: ${err.message}`, 'error');
+          }
+        }
+      );
+    }
+
+    // 10. MODAL IMPORT EXCEL TARGET
+    function openImportModal() {
+      document.getElementById('excelFileInput').value = '';
+      const modal = document.getElementById('modalImport');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeImportModal() {
+      const modal = document.getElementById('modalImport');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function processExcelImport() {
+      const file = document.getElementById('excelFileInput').files[0];
+      if (!file) {
+        showToast('Pilih file Excel (.xlsx / .csv) terlebih dahulu!', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btnRunImport');
+      btn.disabled = true;
+      btn.textContent = 'Mengupload ke Supabase...';
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf);
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+
+        const importPeriod = document.getElementById('importPeriod').value;
+        if (!/^\d{4}-\d{2}$/.test(importPeriod)) throw new Error('Pilih periode bulan untuk target yang akan diimport.');
+        const dbPayload = rows.map(r => ({
+          periode: importPeriod,
+          petugas: String(r.petugas ?? r.PETUGAS ?? '').trim(),
+          idpel: String(r.idpel ?? r.IDPEL ?? '').trim(),
+          nama: String(r.nama ?? r.NAMA ?? '-').trim(),
+          rbm: String(r.rbm ?? r.RBM ?? '').trim().toUpperCase(),
+          alamat: String(r.alamat ?? r.ALAMAT ?? '-').trim(),
+          tarif: String(r.tarif ?? r.TARIF ?? '-').trim(),
+          daya: String(r.daya ?? r.DAYA ?? '-').trim()
+        })).filter(x => x.petugas && x.idpel);
+
+        if (dbPayload.length === 0) {
+          throw new Error('Tidak ada baris valid. Pastikan header kolom: petugas | idpel | nama | rbm | alamat | tarif | daya');
+        }
+        const invalidRbm = dbPayload.find(x => !['A','B','C','D','E','F','G'].includes(x.rbm));
+        if (invalidRbm) {
+          throw new Error(`Nilai RBM untuk IDPEL ${invalidRbm.idpel} harus A, B, C, D, E, F, atau G.`);
+        }
+
+        if (!supabaseClient) throw new Error('Supabase client belum siap');
+        const { data: insertedData, error: insertErr } = await supabaseClient
+          .from('targets')
+          .insert(dbPayload)
+          .select();
+
+        if (insertErr) throw insertErr;
+
+        setConnectionBadge('live');
+        showToast(`Berhasil import ${dbPayload.length} target ke Supabase!`, 'success');
+        closeImportModal();
+        await loadAdminData(false);
+      } catch (err) {
+        showToast(`Gagal import ke Supabase: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Upload ke Supabase ➔';
+      }
+    }
+
+    // 11. MODAL KELOLA TARGET WO
+    function openTargetModal() {
+      targetModalPage = 1;
+      const search = document.getElementById('targetModalSearch');
+      if (search) search.value = '';
+      populateTargetPeriodFilter();
+      renderTargetModalTable();
+      const modal = document.getElementById('modalTargets');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeTargetModal() {
+      const modal = document.getElementById('modalTargets');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function normalizeMonth(value) {
+      if (!value) return '';
+      const raw = String(value).trim();
+      if (/^\d{4}-\d{2}$/.test(raw)) return raw;
+      const d = new Date(raw);
+      return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    }
+
+    function populateTargetPeriodFilter() {
+      const select = document.getElementById('targetPeriodFilter');
+      if (!select) return;
+      const current = select.value || 'ALL';
+      const periods = [...new Set(allTargets.map(t => normalizeMonth(t.periode || t.period)).filter(Boolean))].sort().reverse();
+      select.innerHTML = '<option value="ALL">Semua Periode</option>' + periods.map(period => {
+        const [y,m] = period.split('-');
+        const label = new Date(Number(y), Number(m)-1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+        return `<option value="${period}">${escapeHtml(label)}</option>`;
+      }).join('');
+      select.value = periods.includes(current) ? current : 'ALL';
+    }
+
+    let targetModalPage = 1;
+    const TARGET_MODAL_PAGE_SIZE = 100;
+
+    function changeTargetModalPage(delta) {
+      targetModalPage = Math.max(1, targetModalPage + delta);
+      renderTargetModalTable();
+    }
+
+    function renderTargetModalTable() {
+      const doneSet = new Set(allResults.map(r => {
+        const period = normalizeMonth(r.periode || r.period) || resultMonth(r);
+        return `${period}|${String(r.idpel || '').trim()}`;
+      }));
+      const tbody = document.getElementById('targetModalBody');
+      const selected = document.getElementById('targetPeriodFilter')?.value || 'ALL';
+      const search = (document.getElementById('targetModalSearch')?.value || '').trim().toLowerCase();
+      let visibleTargets = selected === 'ALL'
+        ? allTargets
+        : allTargets.filter(t => normalizeMonth(t.periode || t.period) === selected);
+
+      if (search) {
+        visibleTargets = visibleTargets.filter(t =>
+          [t.idpel, t.nama, t.petugas, t.alamat].some(v => String(v || '').toLowerCase().includes(search))
+        );
+      }
+
+      const bulkDeleteButton = document.getElementById('btnDeletePeriodTargets');
+      const periodCountLabel = document.getElementById('targetPeriodCount');
+      if (bulkDeleteButton) bulkDeleteButton.disabled = selected === 'ALL' || !visibleTargets.length;
+      if (periodCountLabel) {
+        const baseCount = selected === 'ALL' ? allTargets.length : allTargets.filter(t => normalizeMonth(t.periode || t.period) === selected).length;
+        periodCountLabel.textContent = selected === 'ALL'
+          ? `Total ${baseCount.toLocaleString('id-ID')} target. Pilih satu periode untuk menghapus target bulan tersebut.`
+          : `Periode ${selected}: ${baseCount.toLocaleString('id-ID')} target. Hasil pekerjaan dan foto tidak ikut terhapus.`;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(visibleTargets.length / TARGET_MODAL_PAGE_SIZE));
+      targetModalPage = Math.min(targetModalPage, totalPages);
+      const from = (targetModalPage - 1) * TARGET_MODAL_PAGE_SIZE;
+      const pageTargets = visibleTargets.slice(from, from + TARGET_MODAL_PAGE_SIZE);
+
+      if (!pageTargets.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400">Tidak ada target yang cocok.</td></tr>`;
+      } else {
+        tbody.innerHTML = pageTargets.map(t => {
+          const targetPeriod = normalizeMonth(t.periode || t.period);
+          const isDone = doneSet.has(`${targetPeriod}|${String(t.idpel || '').trim()}`);
+          const periodLabel = targetPeriod ? (() => { const [y,m] = targetPeriod.split('-'); return new Date(Number(y), Number(m)-1, 1).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }); })() : 'Belum diatur';
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="p-3 whitespace-nowrap"><span class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-extrabold">${escapeHtml(periodLabel)}</span></td>
+              <td class="p-3 font-mono font-extrabold text-slate-900">${escapeHtml(t.petugas || '-')}</td>
+              <td class="p-3 font-mono font-bold text-slate-700">${escapeHtml(t.idpel || '-')}</td>
+              <td class="p-3 font-bold text-slate-900">${escapeHtml(t.nama || '-')}</td>
+              <td class="p-3"><span class="px-2 py-1 rounded-lg bg-violet-50 text-violet-700 font-extrabold">${escapeHtml(t.rbm || '-')}</span></td>
+              <td class="p-3 text-slate-600">${escapeHtml(t.alamat || '-')}</td>
+              <td class="p-3">${escapeHtml(t.tarif || '-')}/${escapeHtml(t.daya || '-')}</td>
+              <td class="p-3">${isDone
+                ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-extrabold text-[10px]">✔ Selesai</span>'
+                : '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-extrabold text-[10px]">⏳ Belum</span>'}</td>
+              <td class="p-3 text-center"><button type="button" data-action="hapus-target" data-id="${escapeHtml(t.id ?? '')}" data-idpel="${escapeHtml(t.idpel || '')}" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-extrabold text-[11px]">Hapus</button></td>
+            </tr>`;
+        }).join('');
+      }
+
+      const pageInfo = document.getElementById('targetModalPageInfo');
+      if (pageInfo) pageInfo.textContent = visibleTargets.length
+        ? `Menampilkan ${from + 1}–${Math.min(from + pageTargets.length, visibleTargets.length)} dari ${visibleTargets.length.toLocaleString('id-ID')} target • Halaman ${targetModalPage}/${totalPages}`
+        : 'Menampilkan 0 data';
+      const prev = document.getElementById('targetModalPrev');
+      const next = document.getElementById('targetModalNext');
+      if (prev) prev.disabled = targetModalPage <= 1;
+      if (next) next.disabled = targetModalPage >= totalPages;
+
+      tbody.onclick = event => {
+        const button = event.target.closest('button[data-action="hapus-target"]');
+        if (!button) return;
+        const id = button.dataset.id;
+        const idpel = button.dataset.idpel;
+        confirmDeleteTarget(id !== '' ? Number(id) : idpel);
+      };
+    }
+
+    async function confirmDeletePeriodTargets() {
+      const period = document.getElementById('targetPeriodFilter')?.value || 'ALL';
+      if (period === 'ALL') return showToast('Pilih satu periode tertentu terlebih dahulu.', 'warning');
+
+      const selectedTargets = allTargets.filter(t => normalizeMonth(t.periode || t.period) === period);
+      if (!selectedTargets.length) return showToast(`Tidak ada target pada periode ${period}.`, 'warning');
+
+      const ids = selectedTargets.map(t => t.id).filter(id => id !== undefined && id !== null);
+      if (ids.length !== selectedTargets.length) {
+        return showToast('Ada target tanpa ID database. Penghapusan dibatalkan demi keamanan.', 'error');
+      }
+
+      askConfirm(
+        'HAPUS SEMUA TARGET PERIODE INI?',
+        `Anda akan menghapus ${selectedTargets.length} target WO untuk periode ${period} dari tabel targets. Hasil pekerjaan dan foto di tabel results/storage TIDAK ikut dihapus. Tindakan ini permanen. Pastikan periode sudah benar.`,
+        async () => {
+          try {
+            if (!supabaseClient) throw new Error('Supabase belum terhubung');
+            for (let i = 0; i < ids.length; i += 500) {
+              const { error } = await supabaseClient.from('targets').delete().in('id', ids.slice(i, i + 500));
+              if (error) throw error;
+            }
+            setConnectionBadge('live');
+            showToast(`${selectedTargets.length} target periode ${period} berhasil dihapus. Riwayat hasil dan foto tetap aman.`, 'success');
+            await loadAdminData(false);
+            populateTargetPeriodFilter();
+            const periodSelect = document.getElementById('targetPeriodFilter');
+            if (periodSelect) periodSelect.value = period;
+            renderTargetModalTable();
+          } catch (err) {
+            showToast(`Gagal menghapus target periode ${period}: ${err.message || err}`, 'error');
+            await loadAdminData(false);
+          }
+        }
+      );
+    }
+
+    function confirmDeleteTarget(targetIdentifier) {
+      askConfirm(
+        'Hapus Target WO?',
+        'Target penugasan ini akan dihapus permanen dari Supabase.',
+        async () => {
+          try {
+            if (!supabaseClient) throw new Error('Supabase belum terhubung');
+            const query = typeof targetIdentifier === 'number'
+              ? supabaseClient.from('targets').delete().eq('id', targetIdentifier)
+              : supabaseClient.from('targets').delete().eq('idpel', targetIdentifier);
+
+            const { error } = await query;
+            if (error) throw error;
+
+            setConnectionBadge('live');
+            showToast('Target WO berhasil dihapus dari Supabase.', 'success');
+            await loadAdminData(false);
+          } catch (err) {
+            showToast(`Gagal menghapus dari Supabase: ${err.message}`, 'error');
+          }
+        }
+      );
+    }
+
+    // 11A. TUTUP BUKU BULANAN
+    function currentMonthValue() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    }
+
+    function resultMonth(row) {
+      // Periode target tersimpan eksplisit adalah acuan utama untuk laporan baru.
+      const explicit = normalizeMonth(row.periode || row.period);
+      if (explicit) return explicit;
+
+      // Laporan lama tanpa periode memakai bulan pada waktu laporan (dd/mm/yy atau dd/mm/yyyy).
+      const raw = String(row.waktu || '').trim();
+      const m = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+      if (m) {
+        const year = Number(m[3].length === 2 ? `20${m[3]}` : m[3]);
+        const month = Number(m[2]);
+        if (month >= 1 && month <= 12) return `${year}-${String(month).padStart(2,'0')}`;
+      }
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+      return '';
+    }
+
+    function selectedMonthData() {
+      const period = document.getElementById('managementPeriod').value;
+      return {
+        period,
+        targets: allTargets.filter(t => normalizeMonth(t.periode || t.period) === period),
+        results: allResults.filter(r => resultMonth(r) === period),
+        untagged: allTargets.filter(t => !t.periode)
+      };
+    }
+
+    function renderMonthlySummary() {
+      const { period, targets, results, untagged } = selectedMonthData();
+      const paths = [...new Set(results.map(r => getFotoStoragePath(r.foto_url)).filter(Boolean))];
+      document.getElementById('monthlyTargetCount').textContent = targets.length;
+      document.getElementById('monthlyResultCount').textContent = results.length;
+      document.getElementById('monthlyPhotoCount').textContent = paths.length;
+      const legacy = document.getElementById('monthlyLegacyNotice');
+      if (untagged.length) {
+        legacy.classList.remove('hidden');
+        legacy.innerHTML = `<div class="font-extrabold mb-1">Ada ${untagged.length} target lama yang belum memiliki periode.</div><p>Target ini tidak akan ikut dihapus sampai diberi periode. Jika semua target tanpa periode memang milik bulan ${escapeHtml(period || '-')} pilih tombol berikut.</p><button onclick="tagLegacyTargets()" class="mt-2 px-3 py-2 rounded-lg bg-amber-600 text-white font-bold">Tandai ${untagged.length} target lama ke ${escapeHtml(period || 'bulan terpilih')}</button>`;
+      } else {
+        legacy.classList.add('hidden'); legacy.textContent = '';
+      }
+      document.getElementById('monthlyStatus').textContent = period
+        ? `Periode ${period}: ${targets.length} target, ${results.length} hasil, ${paths.length} foto. Tabel Hasil Pekerjaan Lapangan di bawah juga difilter mengikuti periode ini.`
+        : 'Pilih bulan untuk melihat ringkasan data.';
+    }
+
+    async function tagLegacyTargets() {
+      const { period, untagged } = selectedMonthData();
+      if (!period || !untagged.length) return;
+      askConfirm('Tandai target lama?', `Semua ${untagged.length} target yang belum memiliki periode akan diberi periode ${period}. Pastikan semua target tersebut memang milik bulan ini.`, async () => {
+        try {
+          const { error } = await supabaseClient.from('targets').update({ periode: period }).is('periode', null);
+          if (error) throw error;
+          await loadAdminData(false);
+          showToast(`Berhasil memberi periode ${period} pada target lama.`, 'success');
+        } catch (err) { showToast(`Gagal memberi periode: ${err.message}`, 'error'); }
+      });
+    }
+
+    function exportMonthlyExcel() {
+      const { period, targets, results } = selectedMonthData();
+      if (!period) return showToast('Pilih periode bulan terlebih dahulu.', 'warning');
+      if (!targets.length && !results.length) return showToast('Tidak ada data pada periode ini untuk diarsipkan.', 'warning');
+      const targetRows = targets.map((t,i) => ({ NO:i+1, PERIODE:t.periode, PETUGAS:t.petugas, IDPEL:t.idpel, NAMA:t.nama, RBM:t.rbm||'-', ALAMAT:t.alamat, TARIF:t.tarif, DAYA:t.daya }));
+      const resultRows = results.map((r,i) => ({ NO:i+1, PERIODE:resultMonth(r), WAKTU:r.waktu||'-', KODE_PETUGAS:r.petugas, IDPEL:r.idpel, NAMA_PELANGGAN:r.nama, RBM:r.rbm||'-', ALAMAT:r.alamat, TARIF:r.tarif||'-', DAYA:r.daya||'-', KETERANGAN:r.keterangan, LINK_FOTO:r.foto_url||'-' }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(targetRows), 'Target_WO');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resultRows), 'Hasil_Pekerjaan');
+      XLSX.writeFile(wb, `Arsip_WO_PLN_${period}.xlsx`);
+      document.getElementById('monthlyStatus').textContent = `Arsip ${period} berhasil dibuat: ${targets.length} target dan ${results.length} hasil pekerjaan.`;
+      showToast(`Arsip Excel ${period} berhasil diunduh. Periksa file sebelum menghapus data.`, 'success');
+    }
+
+    async function deleteMonthlyData() {
+      const { period, targets, results } = selectedMonthData();
+      if (!period) return showToast('Pilih periode bulan terlebih dahulu.', 'warning');
+      if (!targets.length && !results.length) return showToast('Tidak ada target atau hasil untuk periode ini.', 'warning');
+      const paths = [...new Set(results.map(r => getFotoStoragePath(r.foto_url)).filter(Boolean))];
+      const ids = results.map(r => r.id).filter(id => id !== undefined && id !== null);
+      if (ids.length !== results.length) return showToast('Ada laporan tanpa ID database. Penghapusan dibatalkan demi keamanan.', 'error');
+      askConfirm('HAPUS DATA BULANAN SECARA PERMANEN?', `Periode ${period}: ${targets.length} target, ${results.length} laporan, dan ${paths.length} foto akan dihapus dari Supabase Database dan Storage. Data bulan lain tidak ditargetkan. Tindakan ini tidak dapat dibatalkan. Pastikan arsip Excel sudah diunduh dan dibuka.`, async () => {
+        try {
+          if (!supabaseClient) throw new Error('Supabase belum terhubung');
+          // Foto dihapus lebih dahulu; jika policy DELETE belum benar, data tabel tetap dipertahankan.
+          for (let i=0; i<paths.length; i+=100) {
+            const { error } = await supabaseClient.storage.from('foto_wo').remove(paths.slice(i,i+100));
+            if (error) throw new Error(`Penghapusan foto gagal: ${error.message}. Periksa policy DELETE bucket foto_wo. Data tabel belum dihapus.`);
+          }
+          for (let i=0; i<ids.length; i+=500) {
+            const { error } = await supabaseClient.from('results').delete().in('id', ids.slice(i,i+500));
+            if (error) throw new Error(`Foto mungkin sudah terhapus, tetapi penghapusan laporan gagal: ${error.message}`);
+          }
+          if (targets.length) {
+            const { error } = await supabaseClient.from('targets').delete().eq('periode', period);
+            if (error) throw new Error(`Hasil pekerjaan sudah diproses, tetapi penghapusan target gagal: ${error.message}`);
+          }
+          await loadAdminData(false);
+          renderMonthlySummary();
+          document.getElementById('monthlyStatus').textContent = `Selesai: ${targets.length} target, ${results.length} laporan, dan ${paths.length} foto untuk periode ${period} telah dihapus.`;
+          showToast(`Data periode ${period} berhasil dibersihkan dari Supabase.`, 'success');
+        } catch (err) {
+          console.error('Monthly cleanup error:', err);
+          showToast(`Penghapusan bulanan tidak tuntas: ${err.message || err}`, 'error');
+          await loadAdminData(false);
+          renderMonthlySummary();
+        }
+      });
+    }
+
+    function confirmDeleteAllTargets() {
+      askConfirm(
+        'Hapus SEMUA Target WO?',
+        'Semua daftar target penugasan akan dihapus total dari database Supabase!',
+        async () => {
+          try {
+            if (!supabaseClient) throw new Error('Supabase belum terhubung');
+            const { error } = await supabaseClient.from('targets').delete().not('id', 'is', null);
+            if (error) throw error;
+
+            setConnectionBadge('live');
+            showToast('Semua target WO berhasil dibersihkan dari Supabase!', 'success');
+            await loadAdminData(false);
+          } catch (err) {
+            showToast(`Gagal menghapus semua target: ${err.message}`, 'error');
+          }
+        }
+      );
+    }
+
+    // 11B. HAPUS SEMUA HASIL PEKERJAAN (TARGET TETAP DIPERTAHANKAN)
+    function getFotoStoragePath(publicUrl) {
+      if (!publicUrl) return null;
+      try {
+        const parsed = new URL(publicUrl);
+        const marker = '/storage/v1/object/public/foto_wo/';
+        const markerIndex = parsed.pathname.indexOf(marker);
+        if (markerIndex === -1) return null;
+        return decodeURIComponent(parsed.pathname.slice(markerIndex + marker.length));
+      } catch (err) {
+        console.warn('URL foto tidak dapat dibaca:', publicUrl, err);
+        return null;
+      }
+    }
+
+    function confirmDeleteAllResults() {
+      const total = allResults.length;
+      if (total === 0) {
+        showToast('Belum ada data hasil pekerjaan yang perlu dibersihkan.', 'warning');
+        return;
+      }
+
+      askConfirm(
+        'Hapus SEMUA Hasil Pekerjaan?',
+        `Anda akan menghapus permanen ${total} laporan pekerjaan dari tabel results beserta foto terkait di bucket foto_wo. Data target WO di tabel targets TIDAK akan dihapus. Tindakan ini tidak dapat dibatalkan. Lanjutkan hanya setelah rekap bulan ini sudah diunduh.`,
+        async () => {
+          try {
+            if (!supabaseClient) throw new Error('Supabase belum terhubung');
+
+            // Hapus file foto terlebih dahulu agar tidak meninggalkan file yatim di Storage.
+            const paths = [...new Set(allResults
+              .map(row => getFotoStoragePath(row.foto_url))
+              .filter(Boolean))];
+
+            for (let i = 0; i < paths.length; i += 100) {
+              const batch = paths.slice(i, i + 100);
+              const { error: storageError } = await supabaseClient.storage
+                .from('foto_wo')
+                .remove(batch);
+              if (storageError) {
+                throw new Error(`Gagal menghapus foto dari Storage: ${storageError.message}. Pastikan policy DELETE Storage untuk bucket foto_wo sudah dibuat. Data laporan belum dihapus.`);
+              }
+            }
+
+            const { error: deleteError } = await supabaseClient
+              .from('results')
+              .delete()
+              .not('id', 'is', null);
+
+            if (deleteError) throw deleteError;
+
+            allResults = [];
+            const resultCountButton = document.getElementById('btnResultCount');
+            if (resultCountButton) resultCountButton.textContent = '0';
+            showToast(`Berhasil menghapus ${total} laporan dan ${paths.length} foto. Data target tetap aman.`, 'success');
+            await loadAdminData(false);
+          } catch (err) {
+            console.error('Bulk delete results error:', err);
+            showToast(`Gagal membersihkan hasil pekerjaan: ${err.message || err}`, 'error');
+          }
+        }
+      );
+    }
+
+    // Export utama dilakukan melalui Pengelolaan Data Bulanan.
+
+    // 13. INISIALISASI & AUTO-REFRESH SETIAP 15 DETIK
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!SUPABASE_URL || !SUPABASE_KEY || !supabaseClient) {
+        setConnectionBadge('error', 'periksa URL, publishable key, dan CDN');
+        showToast('Konfigurasi Supabase belum siap. Periksa URL dan publishable key.', 'error');
+        return;
+      }
+      const month = currentMonthValue();
+      document.getElementById('managementPeriod').value = month;
+      document.getElementById('baselinePeriod').value = month;
+      document.getElementById('importPeriod').value = month;
+      loadAdminData(false);
+      setInterval(() => loadAdminData(false), 60000);
+    });
+  </script>
+</body>
+</html>
