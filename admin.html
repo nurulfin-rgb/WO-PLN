@@ -1584,10 +1584,24 @@
       if (!period) return showToast('Pilih periode bulan terlebih dahulu.', 'warning');
       if (!targets.length && !results.length) return showToast('Tidak ada data pada periode ini untuk diarsipkan.', 'warning');
       const targetRows = targets.map((t,i) => ({ NO:i+1, PERIODE:t.periode, PETUGAS:t.petugas, IDPEL:t.idpel, NAMA:t.nama, RBM:t.rbm||'-', ALAMAT:t.alamat, TARIF:t.tarif, DAYA:t.daya }));
-      const resultRows = results.map((r,i) => ({ NO:i+1, PERIODE:resultMonth(r), WAKTU:r.waktu||'-', KODE_PETUGAS:r.petugas, IDPEL:r.idpel, NAMA_PELANGGAN:r.nama, RBM:r.rbm||'-', ALAMAT:r.alamat, TARIF:r.tarif||'-', DAYA:r.daya||'-', KETERANGAN:r.keterangan, LINK_FOTO:r.foto_url||'-' }));
+      // Ekspor hasil pekerjaan dengan tautan foto Storage yang dapat diklik langsung dari Excel.
+      const resultRows = results.map((r,i) => ({ NO:i+1, PERIODE:resultMonth(r), WAKTU:r.waktu||'-', KODE_PETUGAS:r.petugas, IDPEL:r.idpel, NAMA_PELANGGAN:r.nama, RBM:r.rbm||'-', ALAMAT:r.alamat, TARIF:r.tarif||'-', DAYA:r.daya||'-', KETERANGAN:r.keterangan, LINK_FOTO:r.foto_url||'' }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(targetRows), 'Target_WO');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resultRows), 'Hasil_Pekerjaan');
+      const resultSheet = XLSX.utils.json_to_sheet(resultRows);
+      const photoColIndex = Object.keys(resultRows[0] || {}).indexOf('LINK_FOTO');
+      if (photoColIndex >= 0) {
+        const photoCol = XLSX.utils.encode_col(photoColIndex);
+        resultRows.forEach((row, index) => {
+          const url = String(row.LINK_FOTO || '').trim();
+          if (!/^https?:\/\//i.test(url)) return;
+          const cellAddress = `${photoCol}${index + 2}`;
+          if (resultSheet[cellAddress]) {
+            resultSheet[cellAddress].l = { Target: url, Tooltip: 'Klik untuk membuka foto dokumentasi di Supabase Storage' };
+          }
+        });
+      }
+      XLSX.utils.book_append_sheet(wb, resultSheet, 'Hasil_Pekerjaan');
       XLSX.writeFile(wb, `Arsip_WO_PLN_${period}.xlsx`);
       document.getElementById('monthlyStatus').textContent = `Arsip ${period} berhasil dibuat: ${targets.length} target dan ${results.length} hasil pekerjaan.`;
       showToast(`Arsip Excel ${period} berhasil diunduh. Periksa file sebelum menghapus data.`, 'success');
